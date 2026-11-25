@@ -13,7 +13,8 @@ Class {
 		'frontSurface',
 		'backSurface',
 		'mutex',
-		'session'
+		'session',
+		'eventHandler'
 	],
 	#category : 'BlocGtk',
 	#package : 'BlocGtk'
@@ -103,11 +104,48 @@ BlGtkHostSpace >> fullsize: aBoolean [
 	
 ]
 
+{ #category : 'event handling' }
+BlGtkHostSpace >> handleKeyDown: anEvent [
+
+	eventHandler ifNotNil: [ :aHandler | aHandler handleKeyDown: anEvent ]
+]
+
+{ #category : 'event handling' }
+BlGtkHostSpace >> handleKeyUp: anEvent [
+
+	eventHandler ifNotNil: [ :aHandler | aHandler handleKeyUp: anEvent ]
+]
+
+{ #category : 'event handling' }
+BlGtkHostSpace >> handleMouseDown: anEvent [
+
+	eventHandler ifNotNil: [ :aHandler | aHandler handleMouseDown: anEvent ]
+]
+
+{ #category : 'event handling' }
+BlGtkHostSpace >> handleMouseMove: anEvent [
+
+	eventHandler ifNotNil: [ :aHandler | aHandler handleMouseMove: anEvent ]
+]
+
+{ #category : 'event handling' }
+BlGtkHostSpace >> handleMouseUp: anEvent [
+
+	eventHandler ifNotNil: [ :aHandler | aHandler handleMouseUp: anEvent ]
+]
+
+{ #category : 'event handling' }
+BlGtkHostSpace >> handleScroll: anEvent [
+
+	eventHandler ifNotNil: [ :aHandler | aHandler handleScroll: anEvent ]
+]
+
 { #category : 'initialization' }
 BlGtkHostSpace >> initialize [
 
 	super initialize.
-	mutex := Mutex new
+	mutex := Mutex new.
+	eventHandler := BlGtkEventHandler new hostSpace: self
 ]
 
 { #category : 'testing' }
