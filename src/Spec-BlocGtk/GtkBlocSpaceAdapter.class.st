@@ -13,60 +13,47 @@ Class {
 	#package : 'Spec-BlocGtk'
 }
 
-{ #category : 'initialization' }
+{ #category : 'building' }
 GtkBlocSpaceAdapter >> addModelTo: aGtkBlocDrawingArea [
 
 	super addModelTo: aGtkBlocDrawingArea.
 	self attachSpaceTo: aGtkBlocDrawingArea.
 	aGtkBlocDrawingArea
-		connectMap: [ self ensureSpaceOpened ];
+		connectMap: [
+				self attachSpaceTo: aGtkBlocDrawingArea.
+				self ensureSpaceOpened ];
 		connectUnmap: [ self pauseHost ].
-	self presenter property: #extent whenChangedDo: [ :newExtent | aGtkBlocDrawingArea extent: newExtent ]
+	self presenter property: #extent whenChangedDo: [ :newExtent | aGtkBlocDrawingArea extent: newExtent ].
+	self ensureSpaceOpened
 ]
 
 { #category : 'private' }
 GtkBlocSpaceAdapter >> attachSpaceTo: aGtkBlocDrawingArea [
-	"Handle both first build and adapter rebuild while the space is still open."
 
-	| aSpace |
-	aSpace := self presenter space.
-
-	aSpace isOpened ifTrue: [
-			(aSpace host isKindOf: BlGtkHost) ifFalse: [
-					aSpace close.
-					aSpace settle ] ].
-
-	(aSpace host isKindOf: BlGtkHost)
-		ifTrue: [ host := aSpace host ]
-		ifFalse: [
-				host ifNil: [ host := BlGtkHost new ].
-				aSpace host: host ].
-
+	| embeddedSpace |
+	embeddedSpace := self presenter space.
+	host := embeddedSpace host.
+	(host isKindOf: BlGtkHost) ifFalse: [ self error: 'An embedded GTK presenter requires its own GTK host' ].
 	host view: aGtkBlocDrawingArea.
-
-	aSpace hostSpace ifNotNil: [ :aHostSpace |
-			aHostSpace isKindOf: BlGtkHostSpace ifTrue: [
-					aHostSpace view: aGtkBlocDrawingArea.
-					aGtkBlocDrawingArea hostSpace: aHostSpace ] ].
-
-	aSpace isOpened ifFalse: [ aSpace setExtent: self presenter extent ].
+	embeddedSpace hostSpace ifNotNil: [ :each | each view: aGtkBlocDrawingArea ].
+	(embeddedSpace isOpened or: [ embeddedSpace isOpening ]) ifFalse: [ embeddedSpace setExtent: self presenter extent ].
 	aGtkBlocDrawingArea extent: self presenter extent
 ]
 
 { #category : 'private' }
 GtkBlocSpaceAdapter >> ensureSpaceOpened [
-	"Open the space on first map; restart the pulse loop on re-map."
+	"Queue opening independently of map and draw callbacks."
 
-	| aSpace |
+	| embeddedSpace |
 	host ifNil: [ ^ self ].
-	aSpace := self presenter space.
-	aSpace isOpened
-		ifTrue: [
-				host start.
-				aSpace requestPulse ]
+	host view ifNil: [ ^ self ].
+	embeddedSpace := self presenter space.
+	embeddedSpace isClosing ifTrue: [ ^ host defer: [ self ensureSpaceOpened ] ].
+	(embeddedSpace isOpened or: [ embeddedSpace isOpening ])
+		ifTrue: [ embeddedSpace requestPulse ]
 		ifFalse: [
-				aSpace host: host.
-				aSpace open ]
+				embeddedSpace host: host.
+				embeddedSpace open ]
 ]
 
 { #category : 'accessing' }
@@ -77,9 +64,14 @@ GtkBlocSpaceAdapter >> host [
 
 { #category : 'private' }
 GtkBlocSpaceAdapter >> pauseHost [
+	"Detach native widgets before queued lifecycle work can run after unmap."
 
+	| embeddedSpace |
 	host ifNil: [ ^ self ].
-	host stop
+	embeddedSpace := self presenter space.
+	(embeddedSpace isOpened or: [ embeddedSpace isOpening ]) ifTrue: [ embeddedSpace close ].
+	embeddedSpace hostSpace ifNotNil: [ :each | each view: nil ].
+	host view: nil
 ]
 
 { #category : 'private' }

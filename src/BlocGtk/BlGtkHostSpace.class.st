@@ -68,9 +68,11 @@ BlGtkHostSpace >> cairoSetSourceSurface: aCairoContext surfaceHandle: aSurfaceHa
 
 { #category : 'display' }
 BlGtkHostSpace >> close [
-	"Embedded host: the view is owned by Spec/Gtk. Nothing to destroy here."
 
-	self requestRedraw
+	self view: nil.
+	mutex critical: [
+			frontSurface := nil.
+			backSurface := nil ]
 ]
 
 { #category : 'display' }
@@ -181,10 +183,10 @@ BlGtkHostSpace >> lockSurfaceFor: damagedRectangle scaleFactor: aNumber during: 
 	self requestRedraw
 ]
 
-{ #category : 'accessing' }
+{ #category : 'geometry' }
 BlGtkHostSpace >> logicalSize [
 
-	^ (view ifNil: [ 0 @ 0 ] ifNotNil: [ :aView | aView size ]) asLogicalSize
+	^ (view ifNil: [ 0 @ 0 ] ifNotNil: [ :each | each lastExtent ifNil: [ 0 @ 0 ] ]) asLogicalSize
 ]
 
 { #category : 'display' }
@@ -317,8 +319,10 @@ BlGtkHostSpace >> view [
 { #category : 'accessing' }
 BlGtkHostSpace >> view: aGtkBlocDrawingArea [
 
+	view == aGtkBlocDrawingArea ifTrue: [ ^ self ].
+	view ifNotNil: [ :each | each hostSpace: nil ].
 	view := aGtkBlocDrawingArea.
-	aGtkBlocDrawingArea ifNotNil: [ :aView | aView hostSpace: self ]
+	view ifNotNil: [ :each | each hostSpace: self ]
 ]
 
 { #category : 'display' }

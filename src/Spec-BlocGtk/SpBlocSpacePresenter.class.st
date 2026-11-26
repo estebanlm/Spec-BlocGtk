@@ -38,7 +38,15 @@ SpBlocSpacePresenter >> element: aBlElement [
 SpBlocSpacePresenter >> initialize [
 
 	super initialize.
-	space := BlSpace new
+	space := self newSpace
+]
+
+{ #category : 'initialization' }
+SpBlocSpacePresenter >> newSpace [
+
+	^ BlSpace new
+		  host: BlGtkHost new;
+		  yourself
 ]
 
 { #category : 'api' }
@@ -50,5 +58,5 @@ SpBlocSpacePresenter >> root [
 { #category : 'api' }
 SpBlocSpacePresenter >> space [
 
-	^ space ifNil: [ space := BlSpace new ]
+	^ space ifNil: [ space := self newSpace ]
 ]

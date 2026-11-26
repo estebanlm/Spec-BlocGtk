@@ -1,14 +1,15 @@
 "
-I am a GtkDrawingArea that displays a BlGtkHostSpace.
+I paint the completed buffer of an embedded BlGtkHostSpace.
 
-I forward my draw callback to the host space and notify it when my allocated extent changes.
+GTK resize signals cache the allocated extent and enqueue Bloc resize events. Frame and lifecycle work runs separately on the GTK idle queue. My draw callback only paints, and input controllers forward GTK events to Bloc.
 "
 Class {
 	#name : 'GtkBlocDrawingArea',
 	#superclass : 'GtkDrawingArea',
 	#instVars : [
 		'hostSpace',
-		'lastExtent'
+		'lastExtent',
+		'eventControllersAttached'
 	],
 	#category : 'BlocGtk',
 	#package : 'BlocGtk'
@@ -54,14 +55,20 @@ GtkBlocDrawingArea >> attachEventControllers [
 ]
 
 { #category : 'drawing' }
-GtkBlocDrawingArea >> basicDraw: cr extent: anExtent [
-	"Render the Bloc front buffer and notify a size change."
+GtkBlocDrawingArea >> basicDraw: cairoContext extent: extentPoint [
+	"Only paint a completed buffer. Lifecycle and frame work run on the GTK idle queue."
 
-	hostSpace ifNil: [ ^ self ].
-	anExtent ~= lastExtent ifTrue: [
-			lastExtent := anExtent.
-			hostSpace spaceResizedTo: anExtent ].
-	hostSpace paintOn: cr
+	hostSpace ifNotNil: [ :each | each paintOn: cairoContext ]
+]
+
+{ #category : 'initialization' }
+GtkBlocDrawingArea >> connectToSignals [
+
+	super connectToSignals.
+	self
+		connect: 'resize'
+		signature: #( void #( void #* widget #, int width #, int height #, gpointer user_data ) )
+		do: [ :widget :width :height :userData | self updateExtent: width @ height ]
 ]
 
 { #category : 'event handling' }
@@ -113,16 +120,20 @@ GtkBlocDrawingArea >> hostSpace [
 { #category : 'accessing' }
 GtkBlocDrawingArea >> hostSpace: aBlGtkHostSpace [
 
-	hostSpace := aBlGtkHostSpace
+	hostSpace := aBlGtkHostSpace.
+	hostSpace ifNil: [ ^ self ].
+	eventControllersAttached == true ifFalse: [
+			self focusable: true.
+			self focusOnClick: true.
+			self attachEventControllers.
+			eventControllersAttached := true ].
+	lastExtent ifNotNil: [ hostSpace spaceResizedTo: lastExtent ]
 ]
 
-{ #category : 'initialization' }
-GtkBlocDrawingArea >> initialize [
+{ #category : 'accessing' }
+GtkBlocDrawingArea >> lastExtent [
 
-	super initialize.
-	self focusable: true.
-	self focusOnClick: true.
-	self attachEventControllers
+	^ lastExtent
 ]
 
 { #category : 'signals' }
@@ -131,4 +142,12 @@ GtkBlocDrawingArea >> newDrawFunction [
 	^ GCallback
 		  signature: #(void (void *widget, void *cr, int width, int height, gpointer user_data ) )
 		  block: [ :widget :cr :width :height :user_data | self basicDraw: cr extent: width @ height ]
+]
+
+{ #category : 'geometry' }
+GtkBlocDrawingArea >> updateExtent: aPoint [
+
+	lastExtent = aPoint ifTrue: [ ^ self ].
+	lastExtent := aPoint.
+	hostSpace ifNotNil: [ :each | each spaceResizedTo: aPoint ]
 ]

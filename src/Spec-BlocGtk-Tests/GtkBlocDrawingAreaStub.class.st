@@ -10,6 +10,12 @@ Class {
 }
 
 { #category : 'accessing' }
+GtkBlocDrawingAreaStub >> extent: aPoint [
+
+	self size: aPoint
+]
+
+{ #category : 'accessing' }
 GtkBlocDrawingAreaStub >> hostSpace [
 
 	^ hostSpace
@@ -25,6 +31,12 @@ GtkBlocDrawingAreaStub >> hostSpace: aBlGtkHostSpace [
 GtkBlocDrawingAreaStub >> isVisible [
 
 	^ true
+]
+
+{ #category : 'accessing' }
+GtkBlocDrawingAreaStub >> lastExtent [
+
+	^ self size
 ]
 
 { #category : 'drawing' }
