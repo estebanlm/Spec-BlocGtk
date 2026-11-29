@@ -20,9 +20,10 @@ GtkBlocSpaceAdapter >> addModelTo: aGtkBlocDrawingArea [
 	self attachSpaceTo: aGtkBlocDrawingArea.
 	aGtkBlocDrawingArea
 		connectMap: [
-				self attachSpaceTo: aGtkBlocDrawingArea.
-				self ensureSpaceOpened ];
-		connectUnmap: [ self pauseHost ].
+			self attachSpaceTo: aGtkBlocDrawingArea.
+			self ensureSpaceOpened ];
+		connectUnmap: [ 
+			self pauseHost ].
 	self presenter property: #extent whenChangedDo: [ :newExtent | aGtkBlocDrawingArea extent: newExtent ].
 	self ensureSpaceOpened
 ]
