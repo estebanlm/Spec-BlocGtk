@@ -65,6 +65,36 @@ BlGtkHostTest >> testDeferredActionRunsWithoutDraw [
 ]
 
 { #category : 'tests' }
+BlGtkHostTest >> testEventsAreDispatchedOnFrameWorker [
+	| frameHost embeddedSpace element records |
+	frameHost := BlGtkHost new.
+	frameHost view: view.
+	embeddedSpace := BlSpace new
+		                 host: frameHost;
+		                 yourself.
+	records := OrderedCollection new.
+	element := BlElement new
+		           extent: 20 @ 20;
+		           yourself.
+	element addEventHandlerOn: BlMouseDownEvent do: [ :anEvent |
+		records add: (Array
+				 with: Processor activeProcess name
+				 with: GRunLoop current isInCallback) ].
+	embeddedSpace root addChild: element.
+	[
+		embeddedSpace open.
+		self waitUntil: [ embeddedSpace isOpened ].
+		embeddedSpace enqueueEvent: (BlMouseDownEvent primary position: 5 @ 5).
+		self waitUntil: [ records isNotEmpty ].
+		self assert: (records first first beginsWith: 'BlocGtk frame worker').
+		self deny: (records first first = 'Main Thread (GIL) Direct Callback') ] ensure: [
+			embeddedSpace close.
+			self waitUntil: [ embeddedSpace hostSpace isNil ].
+			frameHost view: nil.
+			frameHost stop ]
+]
+
+{ #category : 'tests' }
 BlGtkHostTest >> testFrameRecognizesItsExecutionProcess [
 
 	| insideFrame |
@@ -86,8 +116,7 @@ BlGtkHostTest >> testFrameRejectsBlockingSettle [
 ]
 
 { #category : 'tests' }
-BlGtkHostTest >> testGtkIdleQueueOpensWithoutDraw [
-
+BlGtkHostTest >> testFrameWorkerOpensWithoutDraw [
 	| idleHost embeddedSpace |
 	idleHost := BlGtkHost new.
 	idleHost view: view.
@@ -101,7 +130,8 @@ BlGtkHostTest >> testGtkIdleQueueOpensWithoutDraw [
 		self assert: view queueDrawCount > 0 ] ensure: [
 			embeddedSpace close.
 			self waitUntil: [ embeddedSpace hostSpace isNil ].
-			idleHost view: nil ]
+			idleHost view: nil.
+			idleHost stop ]
 ]
 
 { #category : 'tests' }
@@ -191,23 +221,21 @@ BlGtkHostTest >> testRenderedBufferContainsRootBackground [
 
 { #category : 'tests' }
 BlGtkHostTest >> testRequestDuringFrameSchedulesOneFollowUp [
-
 	host defer: [ 10 timesRepeat: [ host requestPulse ] ].
 	host runNextFrame.
-	self assert: host scheduledFrameCount equals: 1.
-	host runNextFrame.
-	self assert: host scheduledFrameCount equals: 0.
-	self assert: host framesRun equals: 2
+	self assert: host framesRun equals: 1.
+	self assert: host pulsesRun equals: 2.
+	self assert: host scheduledFrameCount equals: 0
 ]
 
 { #category : 'tests' }
 BlGtkHostTest >> testRequestPulseCoalescesFrames [
-
 	100 timesRepeat: [ host requestPulse ].
 	self assert: host scheduledFrameCount equals: 1.
 	self assert: view queueDrawCount equals: 0.
 	host drainFrames.
 	self assert: host framesRun equals: 1.
+	self assert: host pulsesRun equals: 1.
 	self assert: host scheduledFrameCount equals: 0
 ]
 

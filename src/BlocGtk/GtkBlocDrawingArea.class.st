@@ -1,7 +1,7 @@
 "
 I paint the completed buffer of an embedded BlGtkHostSpace.
 
-GTK resize signals cache the allocated extent and enqueue Bloc resize events. Frame and lifecycle work runs separately on the GTK idle queue. My draw callback only paints, and input controllers forward GTK events to Bloc.
+GTK resize signals cache the allocated extent and enqueue Bloc resize events. Frame and lifecycle work runs separately in the host frame worker. My draw callback only paints, and input controllers forward GTK events to Bloc.
 "
 Class {
 	#name : 'GtkBlocDrawingArea',
@@ -56,7 +56,7 @@ GtkBlocDrawingArea >> attachEventControllers [
 
 { #category : 'drawing' }
 GtkBlocDrawingArea >> basicDraw: cairoContext extent: extentPoint [
-	"Only paint a completed buffer. Lifecycle and frame work run on the GTK idle queue."
+	"Only paint a completed buffer. Lifecycle and frame work run in the host frame worker."
 
 	hostSpace ifNotNil: [ :each | each paintOn: cairoContext ]
 ]

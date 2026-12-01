@@ -6,7 +6,8 @@ Class {
 	#superclass : 'BlGtkHost',
 	#instVars : [
 		'scheduledFrames',
-		'framesRun'
+		'framesRun',
+		'pulsesRun'
 	],
 	#category : 'Spec-BlocGtk-Tests',
 	#package : 'Spec-BlocGtk-Tests'
@@ -34,7 +35,19 @@ BlGtkTestHost >> initialize [
 
 	super initialize.
 	scheduledFrames := OrderedCollection new.
-	framesRun := 0
+	framesRun := 0.
+	pulsesRun := 0
+]
+
+{ #category : 'running' }
+BlGtkTestHost >> pulse [
+	pulsesRun := pulsesRun + 1.
+	^ super pulse
+]
+
+{ #category : 'accessing' }
+BlGtkTestHost >> pulsesRun [
+	^ pulsesRun
 ]
 
 { #category : 'running' }

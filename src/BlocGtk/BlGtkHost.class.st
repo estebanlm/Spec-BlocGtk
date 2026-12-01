@@ -1,7 +1,7 @@
 "
 I am a per-presenter, event-driven Bloc host embedded in GTK.
 
-I own a BlParallelUniverse for frame and lifecycle processing, but no BlHostPulseLoop or background process. I coalesce requests into one-shot GTK idle actions. The drawing area only paints completed buffers; it never drives my universe.
+I own a BlParallelUniverse for frame and lifecycle processing, but no BlHostPulseLoop or periodic process. I coalesce requests into a serial frame worker that runs the universe in the Pharo system; GTK callbacks only enqueue Bloc events and request a frame. The drawing area only paints completed buffers; it never drives my universe.
 "
 Class {
 	#name : 'BlGtkHost',
@@ -10,8 +10,11 @@ Class {
 		'view',
 		'universe',
 		'schedulingMutex',
-		'framePending',
-		'frameProcess'
+		'frameProcess',
+		'frameRequested',
+		'frameScheduled',
+		'frameWorker',
+		'frameWorkerMutex'
 	],
 	#category : 'BlocGtk',
 	#package : 'BlocGtk'
@@ -50,6 +53,21 @@ BlGtkHost >> defer: aValuable [
 	self requestPulse
 ]
 
+{ #category : 'pulse' }
+BlGtkHost >> frameWorker [
+	"Answer the serial worker that runs Bloc frames, restarting it if needed."
+
+	^ self frameWorkerMutex critical: [
+			frameWorker ifNil: [ frameWorker := self newFrameWorker ].
+			frameWorker isRunning ifFalse: [ frameWorker restart ].
+			frameWorker ]
+]
+
+{ #category : 'private' }
+BlGtkHost >> frameWorkerMutex [
+	^ frameWorkerMutex ifNil: [ frameWorkerMutex := Mutex new ]
+]
+
 { #category : 'testing' }
 BlGtkHost >> hasUniverse [
 
@@ -62,7 +80,8 @@ BlGtkHost >> initialize [
 	super initialize.
 	universe := BlParallelUniverse host: self.
 	schedulingMutex := Mutex new.
-	framePending := false
+	frameRequested := false.
+	frameScheduled := false
 ]
 
 { #category : 'testing' }
@@ -113,6 +132,15 @@ BlGtkHost >> label [
 	^ 'Gtk - Embedded'
 ]
 
+{ #category : 'pulse' }
+BlGtkHost >> newFrameWorker [
+	^ TKTWorker new
+		  name: 'BlocGtk frame worker-', self identityHash printString;
+		  priority: Processor userSchedulingPriority;
+		  start;
+		  yourself
+]
+
 { #category : 'private' }
 BlGtkHost >> newHostRenderer [
 
@@ -138,16 +166,35 @@ BlGtkHost >> openSpace: aSpace [
 	self requestPulse
 ]
 
-{ #category : 'private' }
-BlGtkHost >> processScheduledFrame [
+{ #category : 'pulse' }
+BlGtkHost >> processNextRequestedFrame [
+	"Answer true when a requested frame was executed."
 
-	self schedulingMutex critical: [ framePending := false ].
-	self pulse
+	| mustPulse |
+	mustPulse := self schedulingMutex critical: [
+			frameRequested
+				ifTrue: [
+						frameRequested := false.
+						true ]
+				ifFalse: [
+						frameScheduled := false.
+						false ] ].
+	mustPulse ifFalse: [ ^ false ].
+	self pulse.
+	^ true
+]
+
+{ #category : 'pulse' }
+BlGtkHost >> processScheduledFrame [
+	"Run all requested frames sequentially on the frame worker."
+
+	[ [ self processNextRequestedFrame ] whileTrue ] ensure: [
+		self schedulingMutex critical: [ frameScheduled := false ] ]
 ]
 
 { #category : 'pulse' }
 BlGtkHost >> pulse [
-	"Process one frame on the GTK idle queue, never from the drawing callback."
+	"Process one frame on the serial frame worker, never from the GTK thread."
 
 	| shouldPulse |
 	shouldPulse := self schedulingMutex critical: [
@@ -162,29 +209,31 @@ BlGtkHost >> pulse [
 
 { #category : 'pulse' }
 BlGtkHost >> requestPulse [
-	"Coalesce work into a one-shot GTK idle action, even before a host space exists."
+	"Coalesce work into a single serial frame task, even before a host space exists."
 
+	| mustSchedule |
 	(view isNil and: [ self isSettled ]) ifTrue: [ ^ self ].
+	mustSchedule := false.
 	self schedulingMutex critical: [
-			framePending == true ifTrue: [ ^ self ].
-			framePending := true ].
-	[ self scheduleFrame: [ self processScheduledFrame ] ] ifCurtailed: [ self schedulingMutex critical: [ framePending := false ] ]
+			frameRequested := true.
+			frameScheduled ifFalse: [
+					frameScheduled := true.
+					mustSchedule := true ] ].
+	mustSchedule ifFalse: [ ^ self ].
+	[ self scheduleFrame: [ self processScheduledFrame ] ]
+		ifCurtailed: [ self schedulingMutex critical: [ frameScheduled := false ] ]
 ]
 
 { #category : 'lifecycle' }
 BlGtkHost >> requestStop [
-	"The Gtk host has no pulse loop to stop."
-
-	
+	"The Gtk host has no periodic pulse loop to stop."
 ]
 
 { #category : 'private' }
 BlGtkHost >> scheduleFrame: aBlock [
+	"Frames run serially in a dedicated system process, never on the GTK thread."
 
-	| runLoop |
-	runLoop := GRunLoop current.
-	runLoop ifNil: [ self error: 'GTK must be running to schedule an embedded Bloc frame' ].
-	runLoop asyncDefer: aBlock
+	self frameWorker schedule: aBlock
 ]
 
 { #category : 'private' }
@@ -209,9 +258,24 @@ BlGtkHost >> start [
 
 { #category : 'lifecycle' }
 BlGtkHost >> stop [
-	"The Gtk host stops drawing when its widget is unmapped. There is no pulse loop to stop."
+	"Stop the frame worker when the host is shut down."
 
-	
+	self stopFrameWorker.
+	self schedulingMutex critical: [
+			frameScheduled := false.
+			frameRequested := false ]
+]
+
+{ #category : 'pulse' }
+BlGtkHost >> stopFrameWorker [
+	| worker |
+	worker := nil.
+	self frameWorkerMutex critical: [
+			worker := frameWorker.
+			frameWorker := nil ].
+	worker ifNil: [ ^ self ].
+	worker purge.
+	worker stop
 ]
 
 { #category : 'accessing' }
